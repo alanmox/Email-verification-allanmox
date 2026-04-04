@@ -49,6 +49,42 @@ const savePasswordResetToken = async (userId, resetTokenHash, resetTokenExpiry) 
   );
 };
 
+const saveLoginVerificationCode = async (
+  userId,
+  loginCodeHash,
+  loginCodeExpiry
+) => {
+  await pool.query(
+    `UPDATE users
+     SET login_code = ?, login_code_expiry = ?
+     WHERE id = ?`,
+    [loginCodeHash, loginCodeExpiry, userId]
+  );
+};
+
+const findByLoginVerificationCode = async (email, loginCodeHash) => {
+  const [rows] = await pool.query(
+    `SELECT * FROM users
+     WHERE email = ?
+       AND login_code = ?
+       AND login_code_expiry IS NOT NULL
+       AND login_code_expiry > NOW()
+     LIMIT 1`,
+    [email, loginCodeHash]
+  );
+
+  return rows[0] || null;
+};
+
+const clearLoginVerificationCode = async (userId) => {
+  await pool.query(
+    `UPDATE users
+     SET login_code = NULL, login_code_expiry = NULL
+     WHERE id = ?`,
+    [userId]
+  );
+};
+
 const findByResetToken = async (tokenHash) => {
   const [rows] = await pool.query(
     `SELECT * FROM users
@@ -76,6 +112,9 @@ module.exports = {
   findByVerificationToken,
   markEmailAsVerified,
   savePasswordResetToken,
+  saveLoginVerificationCode,
+  findByLoginVerificationCode,
+  clearLoginVerificationCode,
   findByResetToken,
   updatePassword,
 };

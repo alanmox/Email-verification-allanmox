@@ -89,3 +89,12 @@ export function ShieldIcon({ className }) {
     </IconBase>
   );
 }
+
+export function ArrowLeftIcon({ className }) {
+  return (
+    <IconBase className={className}>
+      <path d="M19 12H5" />
+      <path d="M12 19l-7-7 7-7" />
+    </IconBase>
+  );
+}

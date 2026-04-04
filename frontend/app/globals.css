@@ -227,6 +227,10 @@ code {
   gap: 16px;
 }
 
+.stack strong {
+  font-weight: 700;
+}
+
 .content-intro {
   display: grid;
   gap: 6px;
@@ -329,6 +333,38 @@ code {
   cursor: pointer;
 }
 
+.text-button,
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font: inherit;
+  font-weight: 700;
+  transition: transform 0.2s ease, opacity 0.2s ease, border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.text-button {
+  width: fit-content;
+  min-height: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary-dark);
+  cursor: pointer;
+}
+
+.secondary-button {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
 .primary-button,
 .primary-link,
 .secondary-link {
@@ -363,12 +399,20 @@ code {
 
 .primary-button:hover,
 .primary-link:hover,
-.secondary-link:hover {
+.secondary-link:hover,
+.secondary-button:hover:not(:disabled) {
   transform: translateY(-1px);
   text-decoration: none;
 }
 
-.primary-button:disabled {
+.text-button:hover:not(:disabled) {
+  transform: translateX(-2px);
+  text-decoration: none;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled,
+.text-button:disabled {
   cursor: wait;
   opacity: 0.8;
 }

@@ -1,4 +1,5 @@
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 
 const userModel = require("../models/userModel");
@@ -6,8 +7,12 @@ const { createRandomToken, hashToken } = require("../utils/token");
 const {
   buildVerificationEmail,
   buildPasswordResetEmail,
+  buildLoginCodeEmail,
 } = require("../utils/emailTemplates");
 const { sendMail } = require("../config/mailer");
+
+const LOGIN_CODE_LENGTH = 8;
+const LOGIN_CODE_EXPIRY_MS = 1000 * 60 * 5;
 
 const sanitizeUser = (user) => ({
   id: user.id,
@@ -42,6 +47,42 @@ const validateAuthPayload = ({ username, email, password }, requireUsername) => 
   }
 
   return null;
+};
+
+const createLoginCode = () => {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let loginCode = "";
+
+  for (let index = 0; index < LOGIN_CODE_LENGTH; index += 1) {
+    const randomIndex = crypto.randomInt(0, alphabet.length);
+    loginCode += alphabet[randomIndex];
+  }
+
+  return loginCode;
+};
+
+const sendLoginVerificationCode = async (user) => {
+  const loginCode = createLoginCode();
+  const loginCodeHash = hashToken(loginCode);
+  const loginCodeExpiry = new Date(Date.now() + LOGIN_CODE_EXPIRY_MS);
+
+  await userModel.saveLoginVerificationCode(
+    user.id,
+    loginCodeHash,
+    loginCodeExpiry
+  );
+
+  const emailContent = buildLoginCodeEmail({
+    username: user.username,
+    loginCode,
+  });
+
+  await sendMail({
+    to: user.email,
+    subject: "Your ALLANTECH sign-in verification code",
+    html: emailContent.html,
+    text: emailContent.text,
+  });
 };
 
 const signup = async (req, res, next) => {
@@ -141,7 +182,8 @@ const login = async (req, res, next) => {
       return res.status(400).json({ success: false, message: validationError });
     }
 
-    const user = await userModel.findByEmail(email.trim().toLowerCase());
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await userModel.findByEmail(normalizedEmail);
 
     if (!user) {
       return res
@@ -163,6 +205,53 @@ const login = async (req, res, next) => {
       });
     }
 
+    await sendLoginVerificationCode(user);
+
+    return res.status(200).json({
+      success: true,
+      message: "We sent a verification code to your email. Enter it to finish signing in.",
+      data: {
+        email: user.email,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const verifyLoginCode = async (req, res, next) => {
+  try {
+    const { email, code } = req.body;
+
+    if (!email?.trim()) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Email is required." });
+    }
+
+    if (!code?.trim() || code.trim().length < LOGIN_CODE_LENGTH) {
+      return res.status(400).json({
+        success: false,
+        message: `Verification code must be at least ${LOGIN_CODE_LENGTH} characters long.`,
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedCode = code.trim().toUpperCase();
+    const user = await userModel.findByLoginVerificationCode(
+      normalizedEmail,
+      hashToken(normalizedCode)
+    );
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: "This verification code is invalid or has expired.",
+      });
+    }
+
+    await userModel.clearLoginVerificationCode(user.id);
+
     const token = signJwt(user);
 
     return res.status(200).json({
@@ -172,6 +261,44 @@ const login = async (req, res, next) => {
         token,
         user: sanitizeUser(user),
       },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const resendLoginCode = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+
+    if (!email?.trim()) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Email is required." });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await userModel.findByEmail(normalizedEmail);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "Account not found for this email address.",
+      });
+    }
+
+    if (!user.is_verified) {
+      return res.status(403).json({
+        success: false,
+        message: "Please verify your email before requesting a sign-in code.",
+      });
+    }
+
+    await sendLoginVerificationCode(user);
+
+    return res.status(200).json({
+      success: true,
+      message: "A new verification code has been sent to your email.",
     });
   } catch (error) {
     return next(error);
@@ -268,6 +395,8 @@ module.exports = {
   signup,
   verifyEmail,
   login,
+  verifyLoginCode,
+  resendLoginCode,
   forgotPassword,
   resetPassword,
 };

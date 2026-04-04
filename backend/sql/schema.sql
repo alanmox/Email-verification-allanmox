@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   `password` VARCHAR(255) NOT NULL,
   `is_verified` BOOLEAN NOT NULL DEFAULT false,
   `verification_token` VARCHAR(255) DEFAULT NULL,
+  `login_code` VARCHAR(255) DEFAULT NULL,
+  `login_code_expiry` DATETIME DEFAULT NULL,
   `reset_token` VARCHAR(255) DEFAULT NULL,
   `reset_token_expiry` DATETIME DEFAULT NULL,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
